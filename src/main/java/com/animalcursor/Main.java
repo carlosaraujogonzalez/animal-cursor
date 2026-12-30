@@ -1,6 +1,9 @@
 package com.animalcursor;
 
 import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+import javafx.scene.image.WritableImage;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -41,10 +44,33 @@ public class Main extends Application {
     private void setup(Stage panel) {
         Windows windows = new Windows();
         Robot mouse = new Robot();
-        sprites = load("sprites.png");
-        rest = load("rest.png");
-        actions = load("actions.png");
-        idle = new Idle(sprites);
+        Image original = load("sprites.png");
+        Image resting = load("rest.png");
+        Image acting = load("actions.png");
+        var coats = new HBox(5);
+        var group = new ToggleGroup();
+        var selected = Coat.from(prefs.get("coat", "GINGER"));
+        var coatName = new Label();
+        for (Coat coat : Coat.values()) {
+            var thumbnail = new ImageView(tint(new WritableImage(original.getPixelReader(),0,0,128,128),coat));
+            thumbnail.setFitWidth(46);
+            thumbnail.setFitHeight(46);
+            var button = new ToggleButton("", thumbnail);
+            button.setAccessibleText(coat.label);
+            button.setTooltip(new Tooltip(coat.label));
+            button.setToggleGroup(group);
+            button.setOnAction(e -> {
+                button.setSelected(true);
+                sprites = tint(original,coat);
+                rest = tint(resting,coat);
+                actions = tint(acting,coat);
+                idle = new Idle(sprites,coat);
+                coatName.setText("Pelaje · " + coat.label);
+                prefs.put("coat",coat.name());
+            });
+            coats.getChildren().add(button);
+            if (coat == selected) button.fire();
+        }
         Stage pet = new Stage(StageStyle.TRANSPARENT);
         pet.setTitle("AnimalCursor-" + UUID.randomUUID());
         pet.setAlwaysOnTop(true);
@@ -90,6 +116,33 @@ public class Main extends Application {
         preview.disableProperty().bind(sound.selectedProperty().not()
                 .or(visible.selectedProperty().not()).or(volume.valueProperty().isEqualTo(0, .001)));
         preview.setOnAction(e -> sounds.meow());
+        var purr = new Button(sounds.hasPurr() ? "Probar ronroneo" : "Ronroneo no disponible");
+        var endPreview = new PauseTransition(Duration.seconds(9));
+        if (sounds.hasPurr()) {
+            purr.disableProperty().bind(preview.disabledProperty());
+            endPreview.setOnFinished(e -> {
+                sounds.previewPurr(false);
+                purr.setText("Probar ronroneo");
+            });
+            purr.setOnAction(e -> {
+                if (endPreview.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+                    endPreview.stop();
+                    sounds.previewPurr(false);
+                    purr.setText("Probar ronroneo");
+                } else {
+                    sounds.previewPurr(true);
+                    purr.setText("Parar prueba");
+                    endPreview.playFromStart();
+                }
+            });
+            purr.disabledProperty().addListener((o,old,disabled) -> {
+                if (disabled) {
+                    endPreview.stop();
+                    sounds.previewPurr(false);
+                    purr.setText("Probar ronroneo");
+                }
+            });
+        } else purr.setDisable(true);
         var quit = new Button("Salir");
         quit.setOnAction(e -> Platform.exit());
         var point = mouse.getMousePosition();
@@ -100,11 +153,11 @@ public class Main extends Application {
         jump.setOnAction(e -> motion.preview(Motion.Pose.JUMP));
         var actionsBar = new HBox(12, groom, jump);
         actionsBar.disableProperty().bind(visible.selectedProperty().not());
-        var controls = new VBox(12, caption, size, visible,
+        var controls = new VBox(9, coatName, coats, caption, size, visible,
                 new HBox(12, new Label("Personalidad"), profile), actionsBar, sound, level, volume,
-                new HBox(12, preview, quit), new Label("Minimiza el panel para dejar el gato visible."));
+                new HBox(8, preview, purr, quit), new Label("Minimiza el panel para dejar el gato visible."));
         controls.setPadding(new Insets(18));
-        panel.setTitle("Animal Mouse Cursor · 0.5");
+        panel.setTitle("Animal Mouse Cursor · 0.6");
         panel.setScene(new Scene(controls));
         panel.setOnCloseRequest(e -> Platform.exit());
         panel.show();
@@ -138,6 +191,18 @@ public class Main extends Application {
             }
         };
         timer.start();
+    }
+
+    private Image tint(Image original, Coat coat) {
+        if (coat == Coat.GINGER) return original;
+        int w = (int)original.getWidth(), h = (int)original.getHeight();
+        var pixels = new int[w*h];
+        var format = javafx.scene.image.PixelFormat.getIntArgbInstance();
+        original.getPixelReader().getPixels(0,0,w,h,format,pixels,0,w);
+        for (int i=0; i<pixels.length; i++) pixels[i] = coat.tint(pixels[i]);
+        var tinted = new WritableImage(w,h);
+        tinted.getPixelWriter().setPixels(0,0,w,h,format,pixels,0,w);
+        return tinted;
     }
 
     private Image load(String name) {

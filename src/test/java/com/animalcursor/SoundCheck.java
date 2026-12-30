@@ -2,7 +2,7 @@ package com.animalcursor;
 
 import static com.animalcursor.Motion.Pose.*;
 import javax.sound.sampled.*;
-import java.util.EnumMap;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
 
 public class SoundCheck {
@@ -35,27 +35,38 @@ public class SoundCheck {
         System.out.println("Sound OK");
     }
 
-    private static void checkLoop() {
+    private static void checkLoop() throws Exception {
         int[] counts = new int[2];
-        var gain = new FloatControl(FloatControl.Type.MASTER_GAIN,-80,6,.1f,1,0,"dB") {};
-        Clip purr = (Clip)Proxy.newProxyInstance(SoundCheck.class.getClassLoader(),
-                new Class<?>[]{Clip.class}, (proxy, method, args) -> {
+        var played = new ByteArrayOutputStream();
+        var line = (SourceDataLine)Proxy.newProxyInstance(SoundCheck.class.getClassLoader(),
+                new Class<?>[]{SourceDataLine.class}, (proxy, method, args) -> {
             switch (method.getName()) {
-                case "getControl" -> { return gain; }
-                case "loop" -> {
-                    assert (int)args[0] == Clip.LOOP_CONTINUOUSLY;
-                    counts[0]++;
+                case "available" -> { return 1024; }
+                case "write" -> {
+                    played.write((byte[])args[0],0,(int)args[2]);
+                    return args[2];
                 }
+                case "start" -> counts[0]++;
                 case "stop" -> counts[1]++;
             }
             return null;
         });
-        var clips = new EnumMap<Sounds.Cue,Clip>(Sounds.Cue.class);
-        clips.put(Sounds.Cue.SLEEP,purr);
-        try (var sounds = new Sounds(clips)) {
+        try (var sounds = new Sounds(new Purr(line))) {
             sounds.volume(.35);
+            sounds.previewPurr(true);
+            sounds.previewPurr(false);
+            assert counts[0] == 1 && counts[1] == 1;
+            counts[0] = counts[1] = 0;
+            played.reset();
             sounds.change(LIE,SLEEP,30000,Personality.NORMAL);
-            sounds.change(SLEEP,SLEEP,90000,Personality.NORMAL);
+            for (int i=0; i<900; i++) sounds.change(SLEEP,SLEEP,30000+i*23,Personality.NORMAL);
+            byte[] data = played.toByteArray();
+            try (var wav = AudioSystem.getAudioInputStream(SoundCheck.class.getResource("/cat/sleep.wav"))) {
+                int length = (int)wav.getFrameLength()*2;
+                assert data.length > 3*length;
+                assert !java.util.Arrays.equals(data,new byte[data.length]);
+                for (int i=length;i<data.length;i++) assert data[i] == data[i%length];
+            }
             sounds.volume(.5);
             assert counts[0] == 1 && counts[1] == 0;
             sounds.volume(0);

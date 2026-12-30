@@ -28,13 +28,24 @@ final class Sounds implements AutoCloseable {
     private double volume;
     private Clip playing;
 
-    private boolean sleeping, looping;
+    private boolean sleeping, previewing;
     private long nextHappy = Long.MIN_VALUE;
 
-    Sounds(EnumMap<Cue, Clip> loaded) { clips.putAll(loaded); }
+    private Purr purr;
+
+    Sounds(Purr purr) { this.purr = purr; }
 
     Sounds() {
+        SourceDataLine line = null;
+        try {
+            line = AudioSystem.getSourceDataLine(new AudioFormat(22050,16,1,true,false));
+            purr = new Purr(line);
+        } catch (Exception ex) {
+            if (line != null) line.close();
+            System.err.println("Ronroneo no disponible · " + ex);
+        }
         for (Cue cue : Cue.values()) {
+            if (cue == Cue.SLEEP) continue;
             Clip clip = null;
             String name = cue.name().toLowerCase(java.util.Locale.ROOT);
             try (var stream = AudioSystem.getAudioInputStream(getClass().getResource("/cat/"+name+".wav"))) {
@@ -50,11 +61,18 @@ final class Sounds implements AutoCloseable {
         }
     }
 
-    boolean available() { return !clips.isEmpty(); }
+    boolean available() { return purr != null || !clips.isEmpty(); }
+
+    boolean hasPurr() { return purr != null; }
+
+    void previewPurr(boolean enabled) {
+        previewing = enabled && volume > 0;
+        syncPurr();
+    }
 
     void volume(double value) {
         volume = value;
-        if (volume <= 0) stopEffect();
+        if (volume <= 0) { previewing = false; stopEffect(); }
         else if (playing != null) gain(playing, volume);
         syncPurr();
     }
@@ -64,25 +82,15 @@ final class Sounds implements AutoCloseable {
         control.setValue(Math.clamp((float)(20*Math.log10(level)), control.getMinimum(), control.getMaximum()));
     }
 
-    // The looping clip is independent of one-shot sounds, including previews.
     private void syncPurr() {
-        Clip purr = clips.get(Cue.SLEEP);
-        if (purr == null) return;
-        if (!sleeping || volume <= 0) {
-            if (looping) purr.stop();
-            looping = false;
-            return;
-        }
-        gain(purr, volume * .65);
-        if (!looping) {
-            purr.setFramePosition(0);
-            purr.loop(Clip.LOOP_CONTINUOUSLY);
-            looping = true;
-        }
+        if (purr != null) purr.volume(sleeping || previewing ? volume : 0);
     }
 
     void change(Motion.Pose before, Motion.Pose after, long now, Personality profile) {
-        if (before == after) return;
+        if (before == after) {
+            if (purr != null) purr.pump();
+            return;
+        }
         sleeping = after == Motion.Pose.SLEEP;
         if (sleeping) stopEffect();
         syncPurr();
@@ -117,6 +125,7 @@ final class Sounds implements AutoCloseable {
 
     @Override public void close() {
         volume(0);
+        if (purr != null) purr.close();
         clips.values().forEach(Clip::close);
     }
 }

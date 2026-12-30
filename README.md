@@ -1,4 +1,4 @@
-# Animal Mouse Cursor · 0.5.0
+# Animal Mouse Cursor · 0.6.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
 
@@ -53,3 +53,11 @@ Mientras está de pie y quieto el gato parpadea y balancea la cola. En cada paus
 Pulsa «Saltar» o «Asearse» y deja quieto el ratón para ver la animación completa. Moverlo o hacer clic interrumpe la acción. En el borde superior de la pantalla se limita la altura del salto.
 
 Prueba adicional tras compilar en Windows con `java -ea -cp "target/classes;target/test-classes" com.animalcursor.ActionCheck`.
+
+## Pelajes y ronroneo de la versión 0.6
+
+Elige una miniatura para aplicar el pelaje al instante. Naranja, azul ruso, británico crema, atigrado plata y esmoquin usan la misma silueta y animaciones. Se guarda la selección al cerrar.
+
+Pulsa «Probar ronroneo» con el gato visible y el sonido activado. La prueba dura 9 segundos y se puede detener antes. Si el gato sigue dormido, su ronroneo normal continúa. El botón indica si la salida de audio del ronroneo no está disponible.
+
+La grabación está ecualizada para altavoces pequeños. El reproductor envía el audio PCM en bloques a Java Sound y vuelve al inicio del WAV sin depender de la repetición de Clip. El control de volumen afecta al ronroneo y a los demás efectos.

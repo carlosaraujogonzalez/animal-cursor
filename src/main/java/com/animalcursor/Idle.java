@@ -12,7 +12,8 @@ final class Idle {
     private final Image[][] frames = new Image[2][STEPS+1];
 
     // The pivot and eyelids are in the 128 px coordinate system of the first sprite.
-    Idle(Image sprites) {
+    Idle(Image sprites, Coat coat) {
+        fur = Color.rgb(coat.base >> 16, coat.base >> 8 & 255, coat.base & 255);
         var parameters = new SnapshotParameters();
         parameters.setFill(Color.TRANSPARENT);
         var canvas = new Canvas(128,128);
@@ -51,8 +52,10 @@ final class Idle {
         }
     }
 
+    private final Color fur;
+
     private void eyelid(GraphicsContext g, double x, double y) {
-        g.setFill(Color.web("#ffb56e"));
+        g.setFill(fur);
         g.fillOval(x-5.8,y-5.8,11.6,11.6);
         g.setStroke(Color.web("#552617"));
         g.setLineWidth(2.2);
