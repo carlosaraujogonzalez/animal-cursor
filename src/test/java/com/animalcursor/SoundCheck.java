@@ -1,7 +1,9 @@
 package com.animalcursor;
 
 import static com.animalcursor.Motion.Pose.*;
-import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.*;
+import java.util.EnumMap;
+import java.lang.reflect.Proxy;
 
 public class SoundCheck {
     public static void main(String[] args) throws Exception {
@@ -13,13 +15,60 @@ public class SoundCheck {
         assert events.select(SLEEP,SLEEP,31000) == null;
         assert events.select(SLEEP,STRETCH,32000) == Sounds.Cue.WAKE;
         assert events.select(SLEEP,TAP,35000) == Sounds.Cue.WAKE;
-        for (String file : new String[]{"tap","sleep","wake"}) {
+        for (String file : new String[]{"tap","sleep","wake","happy","chirp","yawn"}) {
             try (var wav = AudioSystem.getAudioInputStream(SoundCheck.class.getResource("/cat/"+file+".wav"))) {
                 assert wav.getFormat().getChannels() == 1;
                 assert wav.getFormat().getSampleSizeInBits() == 16;
                 assert wav.getFrameLength() > 0;
             }
         }
+        assert events.select(SIT,LIE,15000) == Sounds.Cue.YAWN;
+        checkLoop();
+        for (var profile : Personality.values()) {
+            var motion = new Motion(0,0,0);
+            motion.profile = profile;
+            motion.update(profile.sleepMs-1,0,0,false,32);
+            assert motion.pose == LIE;
+            motion.update(profile.sleepMs,0,0,false,32);
+            assert motion.pose == SLEEP;
+        }
         System.out.println("Sound OK");
+    }
+
+    private static void checkLoop() {
+        int[] counts = new int[2];
+        var gain = new FloatControl(FloatControl.Type.MASTER_GAIN,-80,6,.1f,1,0,"dB") {};
+        Clip purr = (Clip)Proxy.newProxyInstance(SoundCheck.class.getClassLoader(),
+                new Class<?>[]{Clip.class}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "getControl" -> { return gain; }
+                case "loop" -> {
+                    assert (int)args[0] == Clip.LOOP_CONTINUOUSLY;
+                    counts[0]++;
+                }
+                case "stop" -> counts[1]++;
+            }
+            return null;
+        });
+        var clips = new EnumMap<Sounds.Cue,Clip>(Sounds.Cue.class);
+        clips.put(Sounds.Cue.SLEEP,purr);
+        try (var sounds = new Sounds(clips)) {
+            sounds.volume(.35);
+            sounds.change(LIE,SLEEP,30000,Personality.NORMAL);
+            sounds.change(SLEEP,SLEEP,90000,Personality.NORMAL);
+            sounds.volume(.5);
+            assert counts[0] == 1 && counts[1] == 0;
+            sounds.volume(0);
+            assert counts[1] == 1;
+            sounds.volume(.4);
+            assert counts[0] == 2;
+            sounds.change(SLEEP,STRETCH,91000,Personality.NORMAL);
+            assert counts[1] == 2;
+            sounds.change(LIE,SLEEP,130000,Personality.NORMAL);
+            sounds.change(SLEEP,TAP,131000,Personality.NORMAL);
+            assert counts[1] == 3;
+            sounds.change(LIE,SLEEP,170000,Personality.NORMAL);
+        }
+        assert counts[0] == 4 && counts[1] == 4;
     }
 }

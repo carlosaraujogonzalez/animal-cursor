@@ -3,6 +3,7 @@ package com.animalcursor;
 final class Motion {
     enum Pose { IDLE, WALK, RUN, TAP, SIT, LIE, SLEEP, STRETCH }
     Pose pose = Pose.IDLE;
+    Personality profile = Personality.NORMAL;
     double x, y;
     int direction = 1;
     private double lastX, lastY;
@@ -31,11 +32,11 @@ final class Motion {
             boolean run = distance > (pose == Pose.RUN ? 100 : 175);
             next = run ? Pose.RUN : Pose.WALK;
             double speed = run ? Math.max(440, distance * 2.5) : 155;
-            double step = Math.min(distance-gap, seconds*speed);
+            double step = Math.min(distance-gap, seconds*speed*profile.speed);
             x += dx*step/distance;
             y += dy*step/distance;
             if (Math.abs(dx) > 3) direction = dx > 0 ? -1 : 1;
-        } else if (quiet >= 30000) next = Pose.SLEEP;
+        } else if (quiet >= profile.sleepMs) next = Pose.SLEEP;
         else if (quiet >= 15000) next = Pose.LIE;
         else if (quiet >= 5000) next = Pose.SIT;
         else next = Pose.IDLE;

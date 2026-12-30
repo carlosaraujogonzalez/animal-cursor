@@ -79,16 +79,21 @@ public class Main extends Application {
             prefs.putInt("volume", (int)Math.round(value.doubleValue()));
             adjust.run();
         });
+        var profile = new ComboBox<Personality>();
+        profile.getItems().addAll(Personality.values());
+        profile.setValue(Personality.from(prefs.get("profile", "NORMAL")));
+        profile.setOnAction(e -> prefs.put("profile", profile.getValue().name()));
         var preview = new Button("Probar maullido");
         preview.disableProperty().bind(sound.selectedProperty().not()
                 .or(visible.selectedProperty().not()).or(volume.valueProperty().isEqualTo(0, .001)));
-        preview.setOnAction(e -> sounds.play(Sounds.Cue.WAKE));
+        preview.setOnAction(e -> sounds.meow());
         var quit = new Button("Salir");
         quit.setOnAction(e -> Platform.exit());
-        var controls = new VBox(12, caption, size, visible, sound, level, volume,
+        var controls = new VBox(12, caption, size, visible,
+                new HBox(12, new Label("Personalidad"), profile), sound, level, volume,
                 new HBox(12, preview, quit), new Label("Minimiza el panel para dejar el gato visible."));
         controls.setPadding(new Insets(18));
-        panel.setTitle("Animal Mouse Cursor · 0.3");
+        panel.setTitle("Animal Mouse Cursor · 0.4");
         panel.setScene(new Scene(controls));
         panel.setOnCloseRequest(e -> Platform.exit());
         panel.show();
@@ -104,11 +109,12 @@ public class Main extends Application {
                 var p = mouse.getMousePosition();
                 double side = Math.round(size.getValue());
                 long now = System.nanoTime()/1_000_000;
+                motion.profile = profile.getValue();
                 var before = motion.pose;
                 motion.update(now, p.getX(), p.getY(), windows.pressed() && !(panel.isFocused() && panel.isShowing() && !panel.isIconified()
                         && p.getX() >= panel.getX() && p.getX() <= panel.getX()+panel.getWidth()
                         && p.getY() >= panel.getY() && p.getY() <= panel.getY()+panel.getHeight()), side*.55);
-                sounds.change(before, motion.pose, now);
+                sounds.change(before, motion.pose, now, motion.profile);
                 var screens = Screen.getScreensForRectangle(motion.x, motion.y, 1, 1);
                 var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
                 double left = Math.clamp(motion.x-64, bounds.getMinX(), bounds.getMaxX()-128);

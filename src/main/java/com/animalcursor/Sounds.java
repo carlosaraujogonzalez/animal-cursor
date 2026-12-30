@@ -2,9 +2,10 @@ package com.animalcursor;
 
 import javax.sound.sampled.*;
 import java.util.EnumMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 final class Sounds implements AutoCloseable {
-    enum Cue { TAP, SLEEP, WAKE }
+    enum Cue { TAP, SLEEP, WAKE, CHIRP, HAPPY, YAWN }
 
     static final class Events {
         private long nextTap = Long.MIN_VALUE;
@@ -13,6 +14,7 @@ final class Sounds implements AutoCloseable {
             if (before == after) return null;
             if (after == Motion.Pose.SLEEP) return Cue.SLEEP;
             if (before == Motion.Pose.SLEEP) return Cue.WAKE;
+            if (after == Motion.Pose.LIE) return Cue.YAWN;
             if (after == Motion.Pose.TAP && now >= nextTap) {
                 nextTap = now + 1500;
                 return Cue.TAP;
@@ -25,6 +27,11 @@ final class Sounds implements AutoCloseable {
     private final Events events = new Events();
     private double volume;
     private Clip playing;
+
+    private boolean sleeping, looping;
+    private long nextHappy = Long.MIN_VALUE;
+
+    Sounds(EnumMap<Cue, Clip> loaded) { clips.putAll(loaded); }
 
     Sounds() {
         for (Cue cue : Cue.values()) {
@@ -47,36 +54,69 @@ final class Sounds implements AutoCloseable {
 
     void volume(double value) {
         volume = value;
-        if (volume <= 0) stop();
-        else if (playing != null) applyGain();
+        if (volume <= 0) stopEffect();
+        else if (playing != null) gain(playing, volume);
+        syncPurr();
     }
 
-    private void applyGain() {
-        var gain = (FloatControl)playing.getControl(FloatControl.Type.MASTER_GAIN);
-        gain.setValue(Math.clamp((float)(20*Math.log10(volume)), gain.getMinimum(), gain.getMaximum()));
+    private static void gain(Clip clip, double level) {
+        var control = (FloatControl)clip.getControl(FloatControl.Type.MASTER_GAIN);
+        control.setValue(Math.clamp((float)(20*Math.log10(level)), control.getMinimum(), control.getMaximum()));
     }
 
-    void change(Motion.Pose before, Motion.Pose after, long now) {
+    // The looping clip is independent of one-shot sounds, including previews.
+    private void syncPurr() {
+        Clip purr = clips.get(Cue.SLEEP);
+        if (purr == null) return;
+        if (!sleeping || volume <= 0) {
+            if (looping) purr.stop();
+            looping = false;
+            return;
+        }
+        gain(purr, volume * .65);
+        if (!looping) {
+            purr.setFramePosition(0);
+            purr.loop(Clip.LOOP_CONTINUOUSLY);
+            looping = true;
+        }
+    }
+
+    void change(Motion.Pose before, Motion.Pose after, long now, Personality profile) {
+        if (before == after) return;
+        sleeping = after == Motion.Pose.SLEEP;
+        if (sleeping) stopEffect();
+        syncPurr();
         var cue = events.select(before, after, now);
-        if (cue != null) play(cue);
+        if (cue == Cue.WAKE) meow();
+        else if (cue == Cue.TAP && now >= nextHappy && clips.containsKey(Cue.HAPPY)
+                && ThreadLocalRandom.current().nextDouble() < profile.happyChance) {
+            nextHappy = now + 12000;
+            play(Cue.HAPPY);
+        } else if (cue != null && cue != Cue.SLEEP) play(cue);
     }
 
-    void play(Cue cue) {
+    void meow() {
+        boolean chirp = clips.containsKey(Cue.CHIRP)
+                && (!clips.containsKey(Cue.WAKE) || ThreadLocalRandom.current().nextBoolean());
+        play(chirp ? Cue.CHIRP : Cue.WAKE);
+    }
+
+    private void play(Cue cue) {
         if (volume <= 0 || !clips.containsKey(cue)) return;
-        stop();
+        stopEffect();
         playing = clips.get(cue);
-        applyGain();
+        gain(playing, volume);
         playing.setFramePosition(0);
         playing.start();
     }
 
-    void stop() {
+    private void stopEffect() {
         if (playing != null) playing.stop();
         playing = null;
     }
 
     @Override public void close() {
-        stop();
+        volume(0);
         clips.values().forEach(Clip::close);
     }
 }

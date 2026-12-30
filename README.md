@@ -1,4 +1,4 @@
-# Animal Mouse Cursor · 0.3.0
+# Animal Mouse Cursor · 0.4.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
 
@@ -15,7 +15,7 @@ Desmarca «Mostrar el gato» para ocultarlo. Cierra el panel o pulsa «Salir» p
 
 1. Cambia a otra aplicación y mueve el puntero. El gato debe caminar y correr para alcanzarte.
 2. Pulsa los botones izquierdo y derecho. Ambos activan la patita. Comprueba que puedes pulsar y arrastrar elementos debajo del gato sin perder el foco.
-3. Deja el ratón quieto. A los 5 s se sienta, a los 15 s se tumba y a los 30 s duerme. Al moverlo se estira.
+3. Deja el ratón quieto. A los 5 s se sienta, a los 15 s se tumba y a los 30 s duerme con el perfil Curioso. Al moverlo se estira.
 4. Prueba los bordes de la pantalla y los cambios de monitor. Comprueba que el tamaño se conserva al volver a abrir.
 
 La detección consulta el estado de ambos botones en cada fotograma. Puede perder pulsaciones muy breves.
@@ -26,12 +26,22 @@ El seguimiento global y el paso de clics necesitan validación en Windows. La de
 Tras `mvn test-compile`, ejecuta en Windows
 `java -ea -cp "target/classes;target/test-classes" com.animalcursor.MotionCheck`.
 
-## Sonido · 0.3
+## Sonido y personalidad · 0.4
 
 El panel permite activar el audio, ajustar el volumen (35 % inicial) y probar el maullido.
 El volumen y el silencio se conservan entre sesiones. Ocultar el gato detiene el sonido.
-Los clics producen un toque como máximo cada 1,5 s. Al dormirse ronronea una vez y al despertar maúlla.
-Los tres WAV se reproducen localmente mediante Java Sound. Si el dispositivo no admite el audio, el gato sigue funcionando.
+Los clics producen un toque como máximo cada 1,5 s. Al tumbarse emite un maullido soñoliento. Ronronea en bucle mientras duerme y al despertar elige al azar entre dos maullidos.
+Silenciar o esconder al gato detiene el ronroneo. Vuelve a sonar al activar el audio si sigue dormido.
+
+| Perfil | Velocidad | Duerme tras | Probabilidad de trino alegre en un toque |
+|---|---|---|---|
+| Tranquilo | 80 % | 20 s | 0 % |
+| Curioso (inicial) | 100 % | 30 s | 15 % |
+| Juguetón | 125 % | 45 s | 45 % |
+
+El trino puede sonar como máximo una vez cada 12 s. El perfil se conserva entre sesiones.
+Para probar el bucle, selecciona Tranquilo y deja el ratón quieto durante 40 s. Mueve el ratón para comprobar que cesa el ronroneo.
+Los seis WAV se reproducen localmente mediante Java Sound. Si el dispositivo no admite el audio, el gato sigue funcionando.
 
 Para comprobar los eventos y los WAV tras compilar, ejecuta en Windows
 `java -ea -cp "target/classes;target/test-classes" com.animalcursor.SoundCheck`.
