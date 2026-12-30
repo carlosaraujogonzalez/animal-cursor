@@ -1,4 +1,4 @@
-# Animal Mouse Cursor · 0.2.0
+# Animal Mouse Cursor · 0.3.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
 
@@ -25,3 +25,13 @@ El seguimiento global y el paso de clics necesitan validación en Windows. La de
 
 Tras `mvn test-compile`, ejecuta en Windows
 `java -ea -cp "target/classes;target/test-classes" com.animalcursor.MotionCheck`.
+
+## Sonido · 0.3
+
+El panel permite activar el audio, ajustar el volumen (35 % inicial) y probar el maullido.
+El volumen y el silencio se conservan entre sesiones. Ocultar el gato detiene el sonido.
+Los clics producen un toque como máximo cada 1,5 s. Al dormirse ronronea una vez y al despertar maúlla.
+Los tres WAV se reproducen localmente mediante Java Sound. Si el dispositivo no admite el audio, el gato sigue funcionando.
+
+Para comprobar los eventos y los WAV tras compilar, ejecuta en Windows
+`java -ea -cp "target/classes;target/test-classes" com.animalcursor.SoundCheck`.
