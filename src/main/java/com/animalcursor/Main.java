@@ -2,62 +2,129 @@ package com.animalcursor;
 
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.Pane;
-import javafx.scene.control.Label;
+import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.robot.Robot;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
+import java.util.UUID;
+import java.util.prefs.Preferences;
 
 public class Main extends Application {
-    private double x = 340, y = 200, tx = x, ty = y;
-    private long previous, start;
-    private String state = "idle";
-    private boolean click;
+    private final ImageView cat = new ImageView();
+    private final Preferences prefs = Preferences.userNodeForPackage(Main.class);
+    private Image sprites, rest;
+    private AnimationTimer timer;
 
-    @Override public void start(Stage window) {
-        var cat = new ImageView(new Image(getClass().getResource("/cat/sprites.png").toExternalForm()));
-        cat.setFitWidth(96);
-        cat.setFitHeight(96);
-        var label = new Label("Mueve el ratón y haz clic");
-        label.relocate(16, 16);
-        var pane = new Pane(label, cat);
-        pane.setStyle("-fx-background-color: #fff3e4");
-        pane.setOnMouseMoved(e -> {
-            tx = Math.clamp(e.getX(), 48, pane.getWidth() - 48);
-            ty = Math.clamp(e.getY(), 48, pane.getHeight() - 48);
-        });
-        pane.setOnMouseClicked(e -> click = true);
-        window.setScene(new Scene(pane, 680, 400));
-        window.setTitle("Animal Mouse Cursor");
-        window.setMinWidth(300);
-        window.setMinHeight(240);
-        window.show();
-        new AnimationTimer() {
-            @Override public void handle(long now) {
-                double dt = Math.min(.05, (now - previous) / 1e9);
-                previous = now;
-                double dx = tx-x, dy = ty-y, d = Math.hypot(dx, dy);
-                boolean tapping = click || (state.equals("click") && now-start < 900_000_000L);
-                boolean running = d > (state.equals("run") ? 100 : 175);
-                String next = tapping ? "click" : d <= 32.01 ? "idle" : running ? "run" : "walk";
-                if (click || !state.equals(next)) start = now;
-                state = next;
-                click = false;
-                if (!tapping && d > 32) {
-                    double step = Math.min(d-32, dt * (running ? 440 : 155));
-                    x += dx * step/d;
-                    y += dy * step/d;
-                    if (Math.abs(dx) > 3) cat.setScaleX(dx > 0 ? -1 : 1);
+    @Override public void start(Stage panel) {
+        try {
+            if (!System.getProperty("os.name").startsWith("Windows"))
+                throw new IllegalStateException("El modo escritorio necesita Windows. Puedes abrir demo.html.");
+            setup(panel);
+        } catch (RuntimeException | LinkageError error) {
+            error.printStackTrace();
+            new Alert(Alert.AlertType.ERROR, "No se pudo iniciar el gato. " + error).showAndWait();
+            Platform.exit();
+        }
+    }
+
+    private void setup(Stage panel) {
+        Windows windows = new Windows();
+        Robot mouse = new Robot();
+        sprites = load("sprites.png");
+        rest = load("rest.png");
+        Stage pet = new Stage(StageStyle.TRANSPARENT);
+        pet.setTitle("AnimalCursor-" + UUID.randomUUID());
+        pet.setAlwaysOnTop(true);
+        pet.setResizable(false);
+        var layer = new Pane(cat);
+        layer.setStyle("-fx-background-color: transparent");
+        pet.setScene(new Scene(layer, 128, 128, Color.TRANSPARENT));
+        pet.setOpacity(0);
+        pet.show();
+        windows.passThrough(pet.getTitle());
+
+        var size = new Slider(32, 128, prefs.getInt("size", 96));
+        var caption = new Label();
+        caption.textProperty().bind(size.valueProperty().asString("Tamaño del gato · %.0f px"));
+        size.valueProperty().addListener((o, old, value) -> prefs.putInt("size", value.intValue()));
+        var visible = new CheckBox("Mostrar el gato");
+        visible.setSelected(true);
+        var quit = new Button("Salir");
+        quit.setOnAction(e -> Platform.exit());
+        var controls = new VBox(12, caption, size, visible, new Label("Minimiza esta ventana para seguir jugando."), quit);
+        controls.setPadding(new Insets(18));
+        panel.setTitle("Animal Mouse Cursor · 0.2");
+        panel.setScene(new Scene(controls));
+        panel.setOnCloseRequest(e -> Platform.exit());
+        panel.show();
+
+        var point = mouse.getMousePosition();
+        var motion = new Motion(point.getX(), point.getY(), System.nanoTime()/1_000_000);
+        timer = new AnimationTimer() {
+            @Override public void handle(long nanos) {
+                if (!visible.isSelected()) {
+                    if (pet.getOpacity() != 0) pet.setOpacity(0);
+                    return;
                 }
-                int row = state.equals("walk") ? 1 : state.equals("run") ? 2 : 0;
-                int ms = row == 1 ? 110 : row == 2 ? 65 : 100;
-                int frame = state.equals("idle") ? 0 : (int)((now-start)/1_000_000/ms % 9);
-                cat.setViewport(new Rectangle2D(frame*128, row*128, 128, 128));
-                cat.relocate(x-48, y-48);
+                var p = mouse.getMousePosition();
+                double side = Math.round(size.getValue());
+                motion.update(System.nanoTime()/1_000_000, p.getX(), p.getY(), windows.pressed(), side*.55);
+                var screens = Screen.getScreensForRectangle(motion.x, motion.y, 1, 1);
+                var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
+                double left = Math.clamp(motion.x-64, bounds.getMinX(), bounds.getMaxX()-128);
+                double top = Math.clamp(motion.y-64, bounds.getMinY(), bounds.getMaxY()-128);
+                pet.setX(Math.round(left));
+                pet.setY(Math.round(top));
+                render(motion, side, nanos);
+                cat.relocate(Math.clamp(motion.x-left-side/2, 0, 128-side),
+                             Math.clamp(motion.y-top-side/2, 0, 128-side));
+                if (pet.getOpacity() == 0) pet.setOpacity(1);
             }
-        }.start();
+        };
+        timer.start();
+    }
+
+    private Image load(String name) {
+        Image image = new Image(getClass().getResource("/cat/" + name).toExternalForm());
+        if (image.isError()) throw new IllegalStateException(name, image.getException());
+        return image;
+    }
+
+    private void render(Motion m, double side, long nanos) {
+        int pose = switch (m.pose) {
+            case SIT -> 0;
+            case LIE -> 1;
+            case SLEEP -> 2;
+            case STRETCH -> 3;
+            default -> -1;
+        };
+        int row = switch (m.pose) {
+            case WALK -> 1;
+            case RUN -> 2;
+            default -> 0;
+        };
+        cat.setImage(pose < 0 ? sprites : rest);
+        int column = pose < 0 ? m.frame() : pose % 2;
+        cat.setViewport(new Rectangle2D(column*128, (pose < 0 ? row : pose/2)*128, 128, 128));
+        cat.setFitWidth(side);
+        cat.setFitHeight(side);
+        cat.setScaleX(m.direction);
+        double breath = pose < 0 ? 0 : .025*Math.sin(nanos/550_000_000.0);
+        cat.setScaleY(1+breath);
+        cat.setTranslateY(-side*breath*.4);
+    }
+
+    @Override public void stop() {
+        if (timer != null) timer.stop();
     }
     public static void main(String[] args) { launch(args); }
 }
