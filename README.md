@@ -1,4 +1,4 @@
-# Animal Mouse Cursor · 0.6.0
+# Animal Mouse Cursor · 0.7.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
 
@@ -9,7 +9,7 @@ En IntelliJ recarga el proyecto Maven después de actualizarlo y selecciona JDK 
 
 Minimiza el panel para dejar el gato visible. Ajusta el tamaño entre 32 y 128 px.
 La aplicación recuerda el tamaño en las preferencias del usuario.
-Desmarca «Mostrar el gato» para ocultarlo. Cierra el panel o pulsa «Salir» para terminar.
+Desmarca «Mostrar el gato» para ocultarlo. Pulsa «Salir» para terminar.
 
 ## Prueba manual en Windows
 
@@ -61,3 +61,13 @@ Elige una miniatura para aplicar el pelaje al instante. Naranja, azul ruso, brit
 Pulsa «Probar ronroneo» con el gato visible y el sonido activado. La prueba dura 9 segundos y se puede detener antes. Si el gato sigue dormido, su ronroneo normal continúa. El botón indica si la salida de audio del ronroneo no está disponible.
 
 La grabación está ecualizada para altavoces pequeños. El reproductor envía el audio PCM en bloques a Java Sound y vuelve al inicio del WAV sin depender de la repetición de Clip. El control de volumen afecta al ronroneo y a los demás efectos.
+
+## Panel e interacciones de la versión 0.7
+
+- **Mi gato** permite cambiar el pelaje, la personalidad y el tamaño y activar las huellas. Se desvanecen en 0,7 s.
+- **Jugar** permite lanzar un ovillo, dar pescado, acariciar, saltar y asearse. Para acariciar sin botones, mueve el puntero varias veces de lado a lado por la cabeza del gato cuando esté quieto. Un clic fuera del panel interrumpe el juego.
+- **Descanso** contiene los controles de sonido y el rincón para dormir. Pulsa «Elegir rincón» y sitúa el puntero en el lugar deseado antes de que pasen tres segundos. Tras 15 s sin actividad el gato irá allí. Pulsa «Quitar» para que vuelva a descansar junto al puntero.
+
+Si la bandeja de Windows está disponible, cerrar o minimizar el panel lo oculta. Haz doble clic en el icono del gato junto al reloj para recuperarlo. El menú contextual permite abrir el panel, mostrar u ocultar el gato, cambiar el sonido y salir. Si Windows no admite la bandeja, minimizar conserva el panel en la barra de tareas y cerrar termina la aplicación.
+
+Para probar la lógica adicional después de compilar en Windows, ejecuta `java -ea -cp "target/classes;target/test-classes" com.animalcursor.PlayCheck`.

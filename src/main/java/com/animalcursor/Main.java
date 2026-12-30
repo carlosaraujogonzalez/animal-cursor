@@ -24,7 +24,8 @@ import java.util.prefs.Preferences;
 public class Main extends Application {
     private final ImageView cat = new ImageView();
     private final Preferences prefs = Preferences.userNodeForPackage(Main.class);
-    private Image sprites, rest, actions;
+    private Image sprites, rest, actions, eating;
+    private final Tray tray = new Tray();
     private Idle idle;
     private AnimationTimer timer;
     private Sounds sounds;
@@ -47,6 +48,7 @@ public class Main extends Application {
         Image original = load("sprites.png");
         Image resting = load("rest.png");
         Image acting = load("actions.png");
+        Image meal = load("meal.png");
         var coats = new HBox(5);
         var group = new ToggleGroup();
         var selected = Coat.from(prefs.get("coat", "GINGER"));
@@ -64,6 +66,7 @@ public class Main extends Application {
                 sprites = tint(original,coat);
                 rest = tint(resting,coat);
                 actions = tint(acting,coat);
+                eating = tint(meal,coat);
                 idle = new Idle(sprites,coat);
                 coatName.setText("Pelaje · " + coat.label);
                 prefs.put("coat",coat.name());
@@ -75,9 +78,10 @@ public class Main extends Application {
         pet.setTitle("AnimalCursor-" + UUID.randomUUID());
         pet.setAlwaysOnTop(true);
         pet.setResizable(false);
-        var layer = new Pane(cat);
+        var effects = new Effects();
+        var layer = new Pane(effects,cat);
         layer.setStyle("-fx-background-color: transparent");
-        pet.setScene(new Scene(layer, 128, 128, Color.TRANSPARENT));
+        pet.setScene(new Scene(layer, Effects.W, Effects.H, Color.TRANSPARENT));
         pet.setOpacity(0);
         pet.show();
         windows.passThrough(pet.getTitle());
@@ -153,15 +157,93 @@ public class Main extends Application {
         jump.setOnAction(e -> motion.preview(Motion.Pose.JUMP));
         var actionsBar = new HBox(12, groom, jump);
         actionsBar.disableProperty().bind(visible.selectedProperty().not());
-        var controls = new VBox(9, coatName, coats, caption, size, visible,
-                new HBox(12, new Label("Personalidad"), profile), actionsBar, sound, level, volume,
-                new HBox(8, preview, purr, quit), new Label("Minimiza el panel para dejar el gato visible."));
-        controls.setPadding(new Insets(18));
-        panel.setTitle("Animal Mouse Cursor · 0.6");
-        panel.setScene(new Scene(controls));
-        panel.setOnCloseRequest(e -> Platform.exit());
-        panel.show();
+        var trail = option("Dejar huellas", "trail", false);
+        var stroke = option("Caricias con el puntero", "stroke", true);
+        var petting = new Button("Acariciar");
+        var food = new Button("Dar pescado");
+        var ball = new Button("Lanzar ovillo");
+        petting.setOnAction(e -> interact(motion, Play.Kind.PET));
+        food.setOnAction(e -> interact(motion, Play.Kind.FISH));
+        ball.setOnAction(e -> interact(motion, Play.Kind.YARN));
+        ball.getStyleClass().add("primary");
+        var toys = new HBox(8, ball, petting, food);
+        toys.disableProperty().bind(visible.selectedProperty().not());
 
+        motion.bedX = prefs.getDouble("bedX",Double.NaN);
+        motion.bedY = prefs.getDouble("bedY",0);
+        if (!Double.isNaN(motion.bedX) && Screen.getScreensForRectangle(motion.bedX,motion.bedY,1,1).isEmpty())
+            motion.bedX = Double.NaN;
+        var bed = new Button("Elegir rincón");
+        var reset = new Button("Quitar");
+        var hint = new Label(Double.isNaN(motion.bedX) ? "Descansa junto al puntero." : "Rincón guardado.");
+        hint.setWrapText(true);
+        hint.setMaxWidth(365);
+        var delay = new PauseTransition(Duration.seconds(3));
+        bed.setOnAction(e -> {
+            hint.setText("Coloca el puntero donde dormirá. Tienes 3 segundos.");
+            delay.playFromStart();
+        });
+        delay.setOnFinished(e -> {
+            var target = mouse.getMousePosition();
+            motion.bedX = target.getX();
+            motion.bedY = target.getY();
+            prefs.putDouble("bedX",motion.bedX);
+            prefs.putDouble("bedY",motion.bedY);
+            hint.setText("Rincón guardado. Irá allí tras 15 s de inactividad.");
+        });
+        reset.setOnAction(e -> {
+            delay.stop();
+            motion.bedX = Double.NaN;
+            prefs.remove("bedX");
+            prefs.remove("bedY");
+            hint.setText("Descansa junto al puntero.");
+        });
+
+        var title = new Label("Animal Mouse Cursor");
+        title.getStyleClass().add("title");
+        var subtitle = new Label("Tu compañero de escritorio   ·   v0.7");
+        subtitle.getStyleClass().add("subtitle");
+        var tabs = new TabPane(
+            tab("Mi gato", coatName, coats, caption, size,
+                new HBox(12,new Label("Personalidad"),profile), trail),
+            tab("Jugar", new Label("Actividades"), toys, actionsBar, stroke,
+                new Label("Pasa el puntero de lado a lado sobre su cabeza.")),
+            tab("Descanso", new Label("Rincón para dormir"),hint,new HBox(8,bed,reset),
+                new Separator(),sound,level,volume,new HBox(8,preview,purr)));
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        tabs.setPrefHeight(342);
+        boolean installed = tray.install(() -> {
+            panel.show();
+            panel.setIconified(false);
+            panel.toFront();
+            panel.requestFocus();
+        }, visible::fire, sound::fire);
+        var hide = new Button(installed ? "Enviar a la bandeja" : "Minimizar");
+        hide.getStyleClass().add("primary");
+        hide.setOnAction(e -> {
+            if (installed) panel.hide();
+            else panel.setIconified(true);
+        });
+        var footer = new HBox(12,visible,hide,quit);
+        footer.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        var controls = new VBox(10, title,subtitle,tabs,footer);
+        controls.setPadding(new Insets(20));
+        panel.setTitle("Animal Mouse Cursor · 0.7");
+        panel.getIcons().add(new WritableImage(original.getPixelReader(),0,0,128,128));
+        var scene = new Scene(controls);
+        scene.getStylesheets().add(getClass().getResource("/panel.css").toExternalForm());
+        panel.setScene(scene);
+        panel.setResizable(false);
+        panel.setOnCloseRequest(e -> {
+            if (installed) {
+                e.consume();
+                panel.hide();
+            } else Platform.exit();
+        });
+        if (installed) panel.iconifiedProperty().addListener((o,old,minimized) -> {
+            if (minimized) Platform.runLater(() -> { if (panel.isIconified()) panel.hide(); });
+        });
+        panel.show();
         timer = new AnimationTimer() {
             @Override public void handle(long nanos) {
                 if (!visible.isSelected()) {
@@ -173,24 +255,52 @@ public class Main extends Application {
                 long now = System.nanoTime()/1_000_000;
                 motion.profile = profile.getValue();
                 var before = motion.pose;
-                motion.update(now, p.getX(), p.getY(), windows.pressed() && !(panel.isFocused() && panel.isShowing() && !panel.isIconified()
+                boolean overPanel = (panel.isFocused() && panel.isShowing() && !panel.isIconified()
                         && p.getX() >= panel.getX() && p.getX() <= panel.getX()+panel.getWidth()
-                        && p.getY() >= panel.getY() && p.getY() <= panel.getY()+panel.getHeight()), side*.55);
+                        && p.getY() >= panel.getY() && p.getY() <= panel.getY()+panel.getHeight());
+                boolean clicked = windows.pressed() && !overPanel;
+                if (stroke.isSelected() && !clicked && !overPanel && before == Motion.Pose.IDLE
+                        && motion.play.stroke(now,p.getX(),p.getY(),motion.x,motion.y,side))
+                    interact(motion,Play.Kind.PET);
+                motion.update(now,p.getX(),p.getY(),clicked,side*.55);
                 sounds.change(before, motion.pose, now, motion.profile);
                 var screens = Screen.getScreensForRectangle(motion.x, motion.y, 1, 1);
                 var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
-                double left = Math.clamp(motion.x-64, bounds.getMinX(), bounds.getMaxX()-128);
+                double left = Math.clamp(motion.x-Effects.W/2, bounds.getMinX(), Math.max(bounds.getMinX(),bounds.getMaxX()-Effects.W));
                 double centerY = motion.y - side*.46*motion.lift();
-                double top = Math.clamp(centerY-64, bounds.getMinY(), bounds.getMaxY()-128);
+                double top = Math.clamp(centerY-Effects.H/2, bounds.getMinY(), Math.max(bounds.getMinY(),bounds.getMaxY()-Effects.H));
                 pet.setX(Math.round(left));
                 pet.setY(Math.round(top));
                 render(motion, side, nanos);
-                cat.relocate(Math.clamp(motion.x-left-side/2, 0, 128-side),
-                             Math.clamp(centerY-top-side/2, 0, 128-side));
+                cat.relocate(Math.clamp(motion.x-left-side/2, 0, Effects.W-side),
+                             Math.clamp(centerY-top-side/2, 0, Effects.H-side));
+                effects.draw(motion,left,top,cat.getLayoutX()+side/2,cat.getLayoutY()+side/2,side,now,trail.isSelected());
                 if (pet.getOpacity() == 0) pet.setOpacity(1);
             }
         };
         timer.start();
+    }
+
+    private Tab tab(String name, javafx.scene.Node... nodes) {
+        var box = new VBox(12,nodes);
+        box.getStyleClass().add("section");
+        nodes[0].getStyleClass().add("section-name");
+        return new Tab(name,box);
+    }
+
+    private CheckBox option(String label, String key, boolean initial) {
+        var box = new CheckBox(label);
+        box.setSelected(prefs.getBoolean(key,initial));
+        box.selectedProperty().addListener((o,old,value) -> prefs.putBoolean(key,value));
+        return box;
+    }
+
+    private void interact(Motion m, Play.Kind kind) {
+        var screens = Screen.getScreensForRectangle(m.x,m.y,1,1);
+        var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
+        double dx = bounds.getMaxX()-m.x > 280 ? 245 : -245;
+        m.play.start(kind,System.nanoTime()/1_000_000,m.x,m.y,dx);
+        if (kind == Play.Kind.PET) sounds.happy();
     }
 
     private Image tint(Image original, Coat coat) {
@@ -226,6 +336,7 @@ public class Main extends Application {
             default -> 0;
         };
         cat.setImage(switch (m.pose) {
+            case EAT -> eating;
             case IDLE -> idle.frame(m.blinking(), nanos, m.profile);
             case JUMP, GROOM -> actions;
             default -> pose < 0 ? sprites : rest;
@@ -241,6 +352,7 @@ public class Main extends Application {
     }
 
     @Override public void stop() {
+        tray.remove();
         if (timer != null) timer.stop();
         if (sounds != null) sounds.close();
     }

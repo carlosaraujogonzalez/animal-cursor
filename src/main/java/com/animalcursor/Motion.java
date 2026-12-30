@@ -1,7 +1,7 @@
 package com.animalcursor;
 
 final class Motion {
-    enum Pose { IDLE, WALK, RUN, TAP, SIT, LIE, SLEEP, STRETCH, GROOM, JUMP }
+    enum Pose { IDLE, WALK, RUN, TAP, SIT, LIE, SLEEP, STRETCH, GROOM, JUMP, EAT }
     Pose pose = Pose.IDLE;
     Personality profile = Personality.NORMAL;
     double x, y;
@@ -42,21 +42,39 @@ final class Motion {
         schedule(now);
     }
 
+    double bedX = Double.NaN, bedY;
+    final Play play = new Play();
+
     void update(long now, double tx, double ty, boolean click, double gap) {
         double seconds = Math.min(50, now - previous) / 1000.0;
         previous = now;
         boolean moved = tx != lastX || ty != lastY;
         lastX = tx;
         lastY = ty;
-        if (moved || click || request != null) {
+        if (click || request != null) play.kind = Play.Kind.NONE;
+        play.advance(now);
+        boolean playing = play.kind != Play.Kind.NONE;
+        if (playing) {
+            tx = play.x;
+            ty = play.y;
+        }
+        if (playing || moved || click || request != null) {
             active = now;
             schedule(now);
         }
         if (now >= blinkAt + 145) blinkAt = now + 2250;
+        if (!Double.isNaN(bedX) && now-active >= 15000) {
+            tx = bedX;
+            ty = bedY;
+            gap = 0;
+        }
         double dx = tx-x, dy = ty-y, distance = Math.hypot(dx, dy);
         long age = now-entered, quiet = now-active;
         Pose next;
-        if (request != null) {
+        if (play.kind == Play.Kind.PET) next = Pose.SIT;
+        else if (play.kind == Play.Kind.FISH) next = Pose.EAT;
+        else if (play.kind == Play.Kind.YARN && play.progress > .65 && distance <= gap+.1) next = Pose.TAP;
+        else if (request != null) {
             next = request;
             request = null;
         } else if (click || (pose == Pose.TAP && age < 900 && !moved)) next = Pose.TAP;
@@ -84,7 +102,7 @@ final class Motion {
             jumpAt = Long.MAX_VALUE;
         }
         else next = Pose.IDLE;
-        if (next != pose || click) entered = now;
+        if (next != pose || click || (playing && play.progress == 0)) entered = now;
         pose = next;
     }
 
@@ -94,6 +112,7 @@ final class Motion {
             case RUN -> 65;
             case TAP -> 100;
             case GROOM -> 170;
+            case EAT -> 180;
             case JUMP -> 90;
             default -> 0;
         };

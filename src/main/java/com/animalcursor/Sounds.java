@@ -103,6 +103,8 @@ final class Sounds implements AutoCloseable {
         } else if (cue != null && cue != Cue.SLEEP) play(cue);
     }
 
+    void happy() { play(Cue.HAPPY); }
+
     void meow() {
         boolean chirp = clips.containsKey(Cue.CHIRP)
                 && (!clips.containsKey(Cue.WAKE) || ThreadLocalRandom.current().nextBoolean());
