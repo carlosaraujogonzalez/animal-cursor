@@ -1,4 +1,4 @@
-# Animal Mouse Cursor · 0.4.0
+# Animal Mouse Cursor · 0.5.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
 
@@ -45,3 +45,11 @@ Los seis WAV se reproducen localmente mediante Java Sound. Si el dispositivo no 
 
 Para comprobar los eventos y los WAV tras compilar, ejecuta en Windows
 `java -ea -cp "target/classes;target/test-classes" com.animalcursor.SoundCheck`.
+
+## Animaciones de la versión 0.5
+
+Mientras está de pie y quieto el gato parpadea y balancea la cola. En cada pausa puede dar un salto breve antes de sentarse. La probabilidad es del 5 % en Tranquilo, 30 % en Curioso y 80 % en Juguetón. Entre los 7,3 y los 11,5 segundos de inactividad comienza a limpiarse la cara con una pata. Estas acciones automáticas mantienen los tiempos de descanso.
+
+Pulsa «Saltar» o «Asearse» y deja quieto el ratón para ver la animación completa. Moverlo o hacer clic interrumpe la acción. En el borde superior de la pantalla se limita la altura del salto.
+
+Prueba adicional tras compilar en Windows con `java -ea -cp "target/classes;target/test-classes" com.animalcursor.ActionCheck`.

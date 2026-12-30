@@ -21,7 +21,8 @@ import java.util.prefs.Preferences;
 public class Main extends Application {
     private final ImageView cat = new ImageView();
     private final Preferences prefs = Preferences.userNodeForPackage(Main.class);
-    private Image sprites, rest;
+    private Image sprites, rest, actions;
+    private Idle idle;
     private AnimationTimer timer;
     private Sounds sounds;
 
@@ -42,6 +43,8 @@ public class Main extends Application {
         Robot mouse = new Robot();
         sprites = load("sprites.png");
         rest = load("rest.png");
+        actions = load("actions.png");
+        idle = new Idle(sprites);
         Stage pet = new Stage(StageStyle.TRANSPARENT);
         pet.setTitle("AnimalCursor-" + UUID.randomUUID());
         pet.setAlwaysOnTop(true);
@@ -89,17 +92,23 @@ public class Main extends Application {
         preview.setOnAction(e -> sounds.meow());
         var quit = new Button("Salir");
         quit.setOnAction(e -> Platform.exit());
+        var point = mouse.getMousePosition();
+        var motion = new Motion(point.getX(), point.getY(), System.nanoTime()/1_000_000);
+        var groom = new Button("Asearse");
+        var jump = new Button("Saltar");
+        groom.setOnAction(e -> motion.preview(Motion.Pose.GROOM));
+        jump.setOnAction(e -> motion.preview(Motion.Pose.JUMP));
+        var actionsBar = new HBox(12, groom, jump);
+        actionsBar.disableProperty().bind(visible.selectedProperty().not());
         var controls = new VBox(12, caption, size, visible,
-                new HBox(12, new Label("Personalidad"), profile), sound, level, volume,
+                new HBox(12, new Label("Personalidad"), profile), actionsBar, sound, level, volume,
                 new HBox(12, preview, quit), new Label("Minimiza el panel para dejar el gato visible."));
         controls.setPadding(new Insets(18));
-        panel.setTitle("Animal Mouse Cursor · 0.4");
+        panel.setTitle("Animal Mouse Cursor · 0.5");
         panel.setScene(new Scene(controls));
         panel.setOnCloseRequest(e -> Platform.exit());
         panel.show();
 
-        var point = mouse.getMousePosition();
-        var motion = new Motion(point.getX(), point.getY(), System.nanoTime()/1_000_000);
         timer = new AnimationTimer() {
             @Override public void handle(long nanos) {
                 if (!visible.isSelected()) {
@@ -118,12 +127,13 @@ public class Main extends Application {
                 var screens = Screen.getScreensForRectangle(motion.x, motion.y, 1, 1);
                 var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
                 double left = Math.clamp(motion.x-64, bounds.getMinX(), bounds.getMaxX()-128);
-                double top = Math.clamp(motion.y-64, bounds.getMinY(), bounds.getMaxY()-128);
+                double centerY = motion.y - side*.46*motion.lift();
+                double top = Math.clamp(centerY-64, bounds.getMinY(), bounds.getMaxY()-128);
                 pet.setX(Math.round(left));
                 pet.setY(Math.round(top));
                 render(motion, side, nanos);
                 cat.relocate(Math.clamp(motion.x-left-side/2, 0, 128-side),
-                             Math.clamp(motion.y-top-side/2, 0, 128-side));
+                             Math.clamp(centerY-top-side/2, 0, 128-side));
                 if (pet.getOpacity() == 0) pet.setOpacity(1);
             }
         };
@@ -147,9 +157,14 @@ public class Main extends Application {
         int row = switch (m.pose) {
             case WALK -> 1;
             case RUN -> 2;
+            case JUMP -> 1;
             default -> 0;
         };
-        cat.setImage(pose < 0 ? sprites : rest);
+        cat.setImage(switch (m.pose) {
+            case IDLE -> idle.frame(m.blinking(), nanos, m.profile);
+            case JUMP, GROOM -> actions;
+            default -> pose < 0 ? sprites : rest;
+        });
         int column = pose < 0 ? m.frame() : pose % 2;
         cat.setViewport(new Rectangle2D(column*128, (pose < 0 ? row : pose/2)*128, 128, 128));
         cat.setFitWidth(side);
