@@ -1,0 +1,41 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Mouse Cursor</title>
+<style>
+body{background:#fff5e8;color:#532f25;font:17px system-ui;margin:6vw;overflow:hidden;touch-action:none}
+small{font-weight:bold;letter-spacing:2px;color:#995023}h1{font-size:clamp(26px,5vw,56px);margin:12px 0}
+output{display:inline-block;background:#ffdbab;padding:8px 18px;border-radius:22px;font-weight:bold}
+canvas{position:fixed;left:0;top:0;width:96px;pointer-events:none}
+</style>
+<small>ANIMAL MOUSE CURSOR　 /　 0.1</small><h1>¡Atrápame!</h1>
+<p>Mueve el puntero cerca o lejos del gatito. Haz clic para que levante la patita.</p>
+<output>En reposo</output><canvas width="128" height="128"></canvas>
+<script>
+const sheet=new Image(),cat=document.querySelector('canvas'),ctx=cat.getContext('2d'),statusText=document.querySelector('output');
+let x=innerWidth/2,y=innerHeight*.65,tx=x,ty=y,face=1,last=0,start=0,state=0;
+function target(e){
+ tx=Math.max(48,Math.min(innerWidth-48,e.clientX));
+ ty=Math.max(48,Math.min(innerHeight-48,e.clientY));
+}
+onpointermove=target;
+onpointerdown=e=>{target(e);state=3;start=performance.now()};
+function tick(now){
+ const dt=Math.min(.05,(now-last)/1000),dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy);
+ last=now;
+ const next=state===3&&now-start<900?3:d<=32.01?0:d>(state===2?100:175)?2:1;
+ if(next!==state)start=now;
+ state=next;
+ if(state===1||state===2){
+  const step=Math.min(d-32,dt*(state===2?440:155));
+  x+=dx*step/d;y+=dy*step/d;
+  if(Math.abs(dx)>3)face=dx>0?-1:1;
+ }
+ const frame=state?Math.floor(Math.max(0,now-start)/[100,110,65,100][state])%9:0;
+ ctx.clearRect(0,0,128,128);
+ ctx.drawImage(sheet,128*frame,128*(state%3),128,128,0,0,128,128);
+ cat.style.transform='translate('+(x-48)+'px,'+(y-48)+'px) scaleX('+face+')';
+ statusText.value=['En reposo','Caminando','Corriendo','Zarpazo'][state];
+ requestAnimationFrame(tick);
+}
+sheet.onload=()=>requestAnimationFrame(tick);
+sheet.src='src/main/resources/cat/sprites.png';
+</script></html>
