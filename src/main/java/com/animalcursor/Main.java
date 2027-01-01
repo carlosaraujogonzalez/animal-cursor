@@ -202,7 +202,7 @@ public class Main extends Application {
 
         var title = new Label("Animal Mouse Cursor");
         title.getStyleClass().add("title");
-        var subtitle = new Label("Tu compañero de escritorio   ·   v0.8");
+        var subtitle = new Label("Tu compañero de escritorio   ·   v0.8.1");
         subtitle.getStyleClass().add("subtitle");
         var tabs = new TabPane(
             tab("Mi gato", coatName, coats, caption, size,
@@ -229,7 +229,7 @@ public class Main extends Application {
         footer.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         var controls = new VBox(10, title,subtitle,tabs,footer);
         controls.setPadding(new Insets(20));
-        panel.setTitle("Animal Mouse Cursor · 0.8");
+        panel.setTitle("Animal Mouse Cursor · 0.8.1");
         panel.getIcons().add(original);
         var scene = new Scene(controls);
         scene.getStylesheets().add(getClass().getResource("/panel.css").toExternalForm());

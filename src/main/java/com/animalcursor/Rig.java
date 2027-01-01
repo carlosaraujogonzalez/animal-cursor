@@ -5,6 +5,8 @@ import static java.lang.Math.*;
 
 // Distances are expressed in the 128-unit drawing space. One full phase is a stride.
 final class Rig {
+    Motion.Pose pose = Motion.Pose.IDLE;
+    long elapsed;
     double facing=1, phase, stride, gallop, sit, down, sleep, stretch, pet, groom, tap, eat;
     double blink, breath, swish, twitch, yawn, tuck, crouch, rise, lick;
     private double lastX,lastY;
@@ -25,7 +27,8 @@ final class Rig {
         double distance=hypot(m.x-lastX,m.y-lastY)*128/size;
         lastX=m.x;
         lastY=m.y;
-        var pose=m.pose;
+        pose=m.pose;
+        elapsed=m.age();
         boolean moving=pose==WALK || pose==RUN;
         double blend=1-exp(-dt*17);
         facing=approach(facing,m.direction,dt*12);

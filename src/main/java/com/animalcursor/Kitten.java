@@ -5,18 +5,21 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import static java.lang.Math.*;
 
-/** Articulated drawing. All poses share a skeleton and the same facial landmarks. */
+/** Original painted poses and an articulated gait with the same face and tail. */
 final class Kitten {
     static final int SIZE=192;
     final BufferedImage frame = new BufferedImage(SIZE,SIZE,BufferedImage.TYPE_INT_ARGB_PRE);
     private static final Color INK=new Color(0x592c19), WHITE=new Color(0xfffaf1),
             PINK=new Color(0xff9689), ROSE=new Color(0xe4666b);
     private Color fur, stripe, shade;
+    private final java.util.EnumMap<Coat,Artwork> cache = new java.util.EnumMap<>(Coat.class);
+    private Artwork art;
     private Graphics2D g;
     private Rig r;
     private double f, hip, shoulder, back, chest, hx, hy;
 
     void coat(Coat c) {
+        art=cache.computeIfAbsent(c,Artwork::new);
         fur=new Color(c.base);
         stripe=new Color(c.stripe);
         shade=new Color((int)(fur.getRed()*.86),(int)(fur.getGreen()*.81),(int)(fur.getBlue()*.8));
@@ -53,7 +56,27 @@ final class Kitten {
         g.setComposite(AlphaComposite.SrcOver);
         g.scale(SIZE/128.,SIZE/128.);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         f=r.facing;
+        if (r.pose!=Motion.Pose.IDLE && r.pose!=Motion.Pose.WALK && r.pose!=Motion.Pose.RUN) {
+            if (f<0) { g.translate(128,0); g.scale(-1,1); }
+            art.pose(g,r);
+            g.dispose();
+            return;
+        }
+        if (abs(f)>.999 && r.stride<.02 && r.pose==Motion.Pose.IDLE) {
+            if (f<0) { g.translate(128,0); g.scale(-1,1); }
+            var base=g.getTransform();
+            g.rotate(.105*r.swish,99,75);
+            g.drawImage(art.tail,0,0,null);
+            g.setTransform(base);
+            g.translate(0,-r.breath);
+            g.scale(1,1+r.breath/111);
+            g.drawImage(art.body,0,0,null);
+            art.face(g,r.blink);
+            g.dispose();
+            return;
+        }
         double wave=cos(2*PI*r.phase);
         double bob=r.stride*(1.55*cos(4*PI*r.phase)+3*r.gallop*wave);
         hip=64+f*(18-6*r.sit+4*r.stretch+3*r.gallop*wave);
@@ -68,27 +91,21 @@ final class Kitten {
         leg(3);
         torso();
         if (r.down < .97) leg(2);
-        if (r.tap+r.groom<.1) leg(0);
+        leg(0);
+        oval(shoulder-3*f,chest+3,20,20,WHITE);
         head();
-        if (r.tap+r.groom>=.1) leg(0);
-        if (r.eat>.02) dish();
+
+
         g.dispose();
     }
 
     private void tail() {
-        double curl=min(1,r.down+r.sit);
-        double tipX=64+f*(41+5*r.swish-19*curl+6*r.gallop);
-        double tipY=34+5*r.swish+28*r.gallop+67*curl+10*r.crouch;
-        var path=new CubicCurve2D.Double(hip,back+5,64+f*58,back+16,
-                64+f*(22+12*curl),tipY+9,tipX,tipY);
-        stroke(path,INK,18);
-        stroke(path,fur,12.5);
-        for (double t : new double[]{.48,.69,.97}) {
-            double u=1-t;
-            double x=u*u*u*path.x1+3*u*u*t*path.ctrlx1+3*u*t*t*path.ctrlx2+t*t*t*path.x2;
-            double y=u*u*u*path.y1+3*u*u*t*path.ctrly1+3*u*t*t*path.ctrly2+t*t*t*path.y2;
-            oval(x,y,12.7,12.7,t>.9 ? WHITE:stripe);
-        }
+        var old=g.getTransform();
+        g.translate(hip+f*10,back-1);
+        g.scale(f<0 ? -1:1,1);
+        g.rotate(.105*r.swish+.19*r.gallop,0,0);
+        g.drawImage(art.tail,-99,-75,null);
+        g.setTransform(old);
     }
 
     private void torso() {
@@ -130,11 +147,7 @@ final class Kitten {
         double px=x+offset+f*(step-(fore ? 6+15*r.stretch+8*r.down : 9*r.sit));
         double py=105-(far ? 4:0)-lift-12*r.tuck;
         px+=f*r.tuck*(fore ? 10:-7);
-        if (index==0) {
-            px+=r.tap*(hx-f*29-px)+r.groom*(hx-f*(12-7*r.lick)-px);
-            py+=r.tap*(hy+30-py)+r.groom*(hy+23-5*r.lick-py);
-        }
-        if (fore && index==0) y+=5*r.tap;
+
         double jointX=(x+px)*.5+f*(fore ? 4:-5)+f*(fore ? 1:-1)*lift*.5;
         double jointY=(y+py)*.5-2;
         if (!fore && !far) {
@@ -142,81 +155,30 @@ final class Kitten {
             y+=5;
         }
         var limb=new QuadCurve2D.Double(x,y+3,jointX,jointY,px,py);
-        stroke(limb,INK,17);
-        stroke(limb,far ? shade:fur,11.4);
-        oval(px,py,17,14,INK);
-        oval(px,py,11.7,9,far ? new Color(0xf4daca):WHITE);
-        if(!far) line(px-1.4,py+3,px-1.2,py+4.4,INK,1);
+        stroke(limb,INK,18);
+        oval(px,py,18,14,INK);
+        stroke(limb,far ? shade:fur,13);
+        if (!far) {
+            oval(x,y+1,19,14,fur);
+            oval(x,y+5,16,12,fur);
+        }
+        oval(px,py,13,10,far ? new Color(0xf4daca):WHITE);
+        if (!far) {
+            for (int toe=-1;toe<=1;toe+=2)
+                arc(px+toe*2,py+2.4,px+toe*2.6,py+3.4,px+toe*2.5,py+4.4,INK,.85);
+        }
         g.setComposite(AlphaComposite.SrcOver);
-        if(index==0 && r.tap>.7) oval(px,py,5,4,PINK);
-    }
 
-    private void ear(int side) {
-        var old=g.getTransform();
-        g.translate(side*21,-16);
-        g.rotate(side*(.15+.32*r.twitch+.11*r.pet));
-        var ear=new Path2D.Double();
-        ear.moveTo(-side*13,1);
-        ear.quadTo(-side*5,-17,side*6,-18);
-        ear.quadTo(side*13,-12,side*10,12);
-        ear.closePath();
-        fill(ear,fur);
-        stroke(ear,INK,3.2);
-        g.scale(.6,.65);
-        fill(ear,PINK);
-        g.setTransform(old);
     }
 
     private void head() {
         var old=g.getTransform();
         g.translate(hx,hy);
-        g.rotate(f*(.055+.16*r.pet-.16*r.sleep-.14*r.eat*r.lick-.07*r.groom));
-        g.scale(1,1-.10*r.down);
-        ear(-1);
-        ear(1);
-        var face=new Ellipse2D.Double(-34,-26,68,54);
-        fill(face,fur);
-        stroke(face,INK,3.3);
-        for(int i=-1;i<=1;i++) {
-            double x=i*8-f*4;
-            arc(x,-22+abs(i)*2,x-f*2,-18,x-f*2,-14-abs(i)*2,stripe,4.2);
-        }
-        g.translate(-f*5,0);
-        oval(0,15,32,22,WHITE);
-        for(int s : new int[]{-1,1}) {
-            double x=s*13;
-            oval(s*19,12,10,7,PINK);
-            for (int i=0;i<2;i++) line(s*25,7+i*4,s*33,6+i*6,INK,1.7);
-            double open=1-r.blink;
-            if(open>.22) {
-                oval(x,4,9,10*open,INK);
-                oval(x-1,4-2*open,3,3*open,Color.WHITE);
-            } else arc(x-4,4,x,4+(r.sleep>.5 ? 4:-4),x+4,4,INK,2.4);
-        }
-        oval(0,10,5,3,ROSE);
-        if(r.yawn>.06) {
-            oval(0,16,5+5*r.yawn,3+11*r.yawn,INK);
-            oval(0,18+2*r.yawn,5,3*r.yawn,ROSE);
-        } else {
-            if(r.sleep<.4 && r.pet<.4) {
-                oval(0,16,7,8,INK);
-                oval(0,17,4.5,4.5,PINK);
-            }
-            for (int s : new int[]{-1,1}) arc(0,12,2*s,16,5*s,12,INK,1.6);
-        }
+        g.scale(f<0 ? -1:1,1);
+        g.rotate(-.16*(1-abs(f)));
+        g.translate(-49,-50);
+        g.drawImage(art.head,0,0,null);
+        art.face(g,r.blink);
         g.setTransform(old);
-    }
-
-    private void dish() {
-        double x=64-f*39, y=111;
-        g.setComposite(AlphaComposite.SrcOver.derive((float)r.eat));
-        oval(x,y-5,38,19,INK);
-        oval(x,y-5,32,14,ROSE);
-        oval(x,y-9,30,7,WHITE);
-        if(r.lick<.8) {
-            oval(x,y-12,16,10,new Color(0x4ca79d));
-            line(x+6,y-12,x+11,y-15,new Color(0x4ca79d),4);
-            oval(x-4,y-13,2,2,INK);
-        }
     }
 }
