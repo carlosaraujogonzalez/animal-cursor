@@ -18,15 +18,18 @@ final class Motion {
         jumpAt = now + random.nextInt(2100, 3400);
         jumpRoll = random.nextDouble();
         groomAt = now + random.nextInt(7300, 11500);
-        blinkAt = now + random.nextInt(950, 1850);
+
     }
 
     void preview(Pose action) {
         if (action == Pose.GROOM || action == Pose.JUMP) request = action;
     }
 
-    boolean blinking() {
-        return pose == Pose.IDLE && previous >= blinkAt && previous < blinkAt + 145;
+    long age() { return previous-entered; }
+
+    double eyelids() {
+        double t = (previous-blinkAt)/145.0;
+        return t < 0 || t >= 1 ? 0 : Math.min(1,Math.sin(t*Math.PI)*1.32);
     }
 
     double lift() {
@@ -39,6 +42,7 @@ final class Motion {
         this.x = lastX = x;
         this.y = lastY = y;
         previous = active = entered = now;
+        blinkAt = now + java.util.concurrent.ThreadLocalRandom.current().nextInt(950,1850);
         schedule(now);
     }
 
@@ -62,7 +66,8 @@ final class Motion {
             active = now;
             schedule(now);
         }
-        if (now >= blinkAt + 145) blinkAt = now + 2250;
+        if (now >= blinkAt + 145)
+            blinkAt = now + java.util.concurrent.ThreadLocalRandom.current().nextInt(1650,4300);
         if (!Double.isNaN(bedX) && now-active >= 15000) {
             tx = bedX;
             ty = bedY;
@@ -104,18 +109,5 @@ final class Motion {
         else next = Pose.IDLE;
         if (next != pose || click || (playing && play.progress == 0)) entered = now;
         pose = next;
-    }
-
-    int frame() {
-        int duration = switch (pose) {
-            case WALK -> 110;
-            case RUN -> 65;
-            case TAP -> 100;
-            case GROOM -> 170;
-            case EAT -> 180;
-            case JUMP -> 90;
-            default -> 0;
-        };
-        return duration == 0 ? 0 : (int)((previous-entered)/duration % 9);
     }
 }

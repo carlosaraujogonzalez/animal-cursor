@@ -28,7 +28,13 @@ final class Sounds implements AutoCloseable {
     private double volume;
     private Clip playing;
 
-    private boolean sleeping, previewing;
+    private boolean sleeping, previewing, petting;
+
+    void petting(boolean active) {
+        if (active == petting) return;
+        petting = active;
+        syncPurr();
+    }
     private long nextHappy = Long.MIN_VALUE;
 
     private Purr purr;
@@ -83,7 +89,7 @@ final class Sounds implements AutoCloseable {
     }
 
     private void syncPurr() {
-        if (purr != null) purr.volume(sleeping || previewing ? volume : 0);
+        if (purr != null) purr.volume(sleeping || previewing || petting ? volume : 0);
     }
 
     void change(Motion.Pose before, Motion.Pose after, long now, Personality profile) {

@@ -18,16 +18,16 @@ public class MotionCheck {
         m.update(30460,500,0,false,32);
         assert m.pose == RUN && m.direction == -1;
         boolean walked = false;
-        for (long t=30470; t<33000; t+=10) {
+        for (long t=30470; t<32000; t+=10) {
             m.update(t,500,0,false,32);
-            assert m.frame() >= 0 && m.frame() < 9;
+            assert m.x <= 468.01;
             walked |= m.pose == WALK;
         }
         assert walked && m.pose == IDLE && Math.abs(m.x-468)<.02;
         m.update(33000,500,0,true,32);
         assert m.pose == TAP;
         m.update(33899,500,0,false,32);
-        assert m.frame() == 8;
+        assert m.pose == TAP && m.age() == 899;
         m.update(33900,500,0,false,32);
         assert m.pose == IDLE;
         m.update(33910,-500,0,false,32);

@@ -7,7 +7,8 @@ import javafx.scene.image.WritableImage;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
-import javafx.geometry.Rectangle2D;
+import javafx.scene.image.PixelFormat;
+import java.awt.image.DataBufferInt;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -24,9 +25,12 @@ import java.util.prefs.Preferences;
 public class Main extends Application {
     private final ImageView cat = new ImageView();
     private final Preferences prefs = Preferences.userNodeForPackage(Main.class);
-    private Image sprites, rest, actions, eating;
+    private final Rig rig = new Rig();
+    private final Kitten kitten = new Kitten();
+    private final WritableImage surface = new WritableImage(Kitten.SIZE,Kitten.SIZE);
+    private long nextDraw;
     private final Tray tray = new Tray();
-    private Idle idle;
+
     private AnimationTimer timer;
     private Sounds sounds;
 
@@ -45,16 +49,15 @@ public class Main extends Application {
     private void setup(Stage panel) {
         Windows windows = new Windows();
         Robot mouse = new Robot();
-        Image original = load("sprites.png");
-        Image resting = load("rest.png");
-        Image acting = load("actions.png");
-        Image meal = load("meal.png");
+        var original = thumbnail(Coat.GINGER);
+        cat.setImage(surface);
+        cat.setSmooth(true);
         var coats = new HBox(5);
         var group = new ToggleGroup();
         var selected = Coat.from(prefs.get("coat", "GINGER"));
         var coatName = new Label();
         for (Coat coat : Coat.values()) {
-            var thumbnail = new ImageView(tint(new WritableImage(original.getPixelReader(),0,0,128,128),coat));
+            var thumbnail = new ImageView(thumbnail(coat));
             thumbnail.setFitWidth(46);
             thumbnail.setFitHeight(46);
             var button = new ToggleButton("", thumbnail);
@@ -63,17 +66,15 @@ public class Main extends Application {
             button.setToggleGroup(group);
             button.setOnAction(e -> {
                 button.setSelected(true);
-                sprites = tint(original,coat);
-                rest = tint(resting,coat);
-                actions = tint(acting,coat);
-                eating = tint(meal,coat);
-                idle = new Idle(sprites,coat);
+                kitten.coat(coat);
+                nextDraw = 0;
                 coatName.setText("Pelaje · " + coat.label);
                 prefs.put("coat",coat.name());
             });
             coats.getChildren().add(button);
             if (coat == selected) button.fire();
         }
+        kitten.coat(selected);
         Stage pet = new Stage(StageStyle.TRANSPARENT);
         pet.setTitle("AnimalCursor-" + UUID.randomUUID());
         pet.setAlwaysOnTop(true);
@@ -201,7 +202,7 @@ public class Main extends Application {
 
         var title = new Label("Animal Mouse Cursor");
         title.getStyleClass().add("title");
-        var subtitle = new Label("Tu compañero de escritorio   ·   v0.7");
+        var subtitle = new Label("Tu compañero de escritorio   ·   v0.8");
         subtitle.getStyleClass().add("subtitle");
         var tabs = new TabPane(
             tab("Mi gato", coatName, coats, caption, size,
@@ -228,8 +229,8 @@ public class Main extends Application {
         footer.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         var controls = new VBox(10, title,subtitle,tabs,footer);
         controls.setPadding(new Insets(20));
-        panel.setTitle("Animal Mouse Cursor · 0.7");
-        panel.getIcons().add(new WritableImage(original.getPixelReader(),0,0,128,128));
+        panel.setTitle("Animal Mouse Cursor · 0.8");
+        panel.getIcons().add(original);
         var scene = new Scene(controls);
         scene.getStylesheets().add(getClass().getResource("/panel.css").toExternalForm());
         panel.setScene(scene);
@@ -263,11 +264,13 @@ public class Main extends Application {
                         && motion.play.stroke(now,p.getX(),p.getY(),motion.x,motion.y,side))
                     interact(motion,Play.Kind.PET);
                 motion.update(now,p.getX(),p.getY(),clicked,side*.55);
+                sounds.petting(motion.play.kind == Play.Kind.PET);
                 sounds.change(before, motion.pose, now, motion.profile);
+                rig.update(motion,now,side);
                 var screens = Screen.getScreensForRectangle(motion.x, motion.y, 1, 1);
                 var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.getFirst()).getBounds();
                 double left = Math.clamp(motion.x-Effects.W/2, bounds.getMinX(), Math.max(bounds.getMinX(),bounds.getMaxX()-Effects.W));
-                double centerY = motion.y - side*.46*motion.lift();
+                double centerY = motion.y - side*.46*rig.rise;
                 double top = Math.clamp(centerY-Effects.H/2, bounds.getMinY(), Math.max(bounds.getMinY(),bounds.getMaxY()-Effects.H));
                 pet.setX(Math.round(left));
                 pet.setY(Math.round(top));
@@ -303,52 +306,29 @@ public class Main extends Application {
         if (kind == Play.Kind.PET) sounds.happy();
     }
 
-    private Image tint(Image original, Coat coat) {
-        if (coat == Coat.GINGER) return original;
-        int w = (int)original.getWidth(), h = (int)original.getHeight();
-        var pixels = new int[w*h];
-        var format = javafx.scene.image.PixelFormat.getIntArgbInstance();
-        original.getPixelReader().getPixels(0,0,w,h,format,pixels,0,w);
-        for (int i=0; i<pixels.length; i++) pixels[i] = coat.tint(pixels[i]);
-        var tinted = new WritableImage(w,h);
-        tinted.getPixelWriter().setPixels(0,0,w,h,format,pixels,0,w);
-        return tinted;
-    }
-
-    private Image load(String name) {
-        Image image = new Image(getClass().getResource("/cat/" + name).toExternalForm());
-        if (image.isError()) throw new IllegalStateException(name, image.getException());
+    private Image thumbnail(Coat coat) {
+        var image = new WritableImage(Kitten.SIZE,Kitten.SIZE);
+        kitten.coat(coat);
+        kitten.draw(new Rig());
+        copyFrame(image);
         return image;
     }
 
+    private void copyFrame(WritableImage image) {
+        var pixels = ((DataBufferInt)kitten.frame.getRaster().getDataBuffer()).getData();
+        image.getPixelWriter().setPixels(0,0,Kitten.SIZE,Kitten.SIZE,
+                PixelFormat.getIntArgbPreInstance(),pixels,0,Kitten.SIZE);
+    }
+
     private void render(Motion m, double side, long nanos) {
-        int pose = switch (m.pose) {
-            case SIT -> 0;
-            case LIE -> 1;
-            case SLEEP -> 2;
-            case STRETCH -> 3;
-            default -> -1;
-        };
-        int row = switch (m.pose) {
-            case WALK -> 1;
-            case RUN -> 2;
-            case JUMP -> 1;
-            default -> 0;
-        };
-        cat.setImage(switch (m.pose) {
-            case EAT -> eating;
-            case IDLE -> idle.frame(m.blinking(), nanos, m.profile);
-            case JUMP, GROOM -> actions;
-            default -> pose < 0 ? sprites : rest;
-        });
-        int column = pose < 0 ? m.frame() : pose % 2;
-        cat.setViewport(new Rectangle2D(column*128, (pose < 0 ? row : pose/2)*128, 128, 128));
         cat.setFitWidth(side);
         cat.setFitHeight(side);
-        cat.setScaleX(m.direction);
-        double breath = pose < 0 ? 0 : .025*Math.sin(nanos/550_000_000.0);
-        cat.setScaleY(1+breath);
-        cat.setTranslateY(-side*breath*.4);
+        if (nanos < nextDraw) return;
+        // The audio pump and pointer tracking still run on every JavaFX pulse.
+        boolean quiet = m.pose == Motion.Pose.SLEEP && m.age()>450;
+        nextDraw = nanos + (quiet ? 65_000_000L : 15_000_000L);
+        kitten.draw(rig);
+        copyFrame(surface);
     }
 
     @Override public void stop() {

@@ -56,6 +56,10 @@ public class SoundCheck {
             sounds.previewPurr(true);
             sounds.previewPurr(false);
             assert counts[0] == 1 && counts[1] == 1;
+            sounds.petting(true);
+            sounds.petting(true);
+            sounds.petting(false);
+            assert counts[0] == 2 && counts[1] == 2;
             counts[0] = counts[1] = 0;
             played.reset();
             sounds.change(LIE,SLEEP,30000,Personality.NORMAL);

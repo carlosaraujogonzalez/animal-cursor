@@ -1,6 +1,10 @@
-# Animal Mouse Cursor · 0.7.0
+# Animal Mouse Cursor · 0.8.0
 
 Gatito de escritorio para Windows 10 y 11 con JavaFX y JNA. Conserva el puntero de Windows.
+
+![Gato en movimiento](docs/gatito.gif)
+
+La vista previa se generó con el dibujo Java de la versión 0.8. Las pausas están abreviadas para mostrar el paseo, la carrera, el salto, las caricias y el despertar.
 
 ## Ejecución
 
@@ -71,3 +75,11 @@ La grabación está ecualizada para altavoces pequeños. El reproductor envía e
 Si la bandeja de Windows está disponible, cerrar o minimizar el panel lo oculta. Haz doble clic en el icono del gato junto al reloj para recuperarlo. El menú contextual permite abrir el panel, mostrar u ocultar el gato, cambiar el sonido y salir. Si Windows no admite la bandeja, minimizar conserva el panel en la barra de tareas y cerrar termina la aplicación.
 
 Para probar la lógica adicional después de compilar en Windows, ejecuta `java -ea -cp "target/classes;target/test-classes" com.animalcursor.PlayCheck`.
+
+## Animación de la versión 0.8
+
+El mismo gato se dibuja en cada postura con Java2D y se presenta en JavaFX. El pelaje, la cara y las proporciones son comunes a las acciones. La zancada depende de la distancia recorrida, el tamaño y el ritmo. Los giros pasan por una vista frontal. La cola, la respiración, los párpados y las orejas tienen sus propios movimientos.
+
+Para probarlo, cambia de dirección durante una carrera, pulsa «Saltar», acaricia al gato y deja que se duerma. Durante las caricias cierra los ojos y ronronea. Mueve el puntero al despertar para ver el estiramiento y el bostezo.
+
+Tras compilar, ejecuta en Windows `java -ea -cp "target/classes;target/test-classes" com.animalcursor.RigCheck` para comprobar el dibujo y los ciclos de marcha.

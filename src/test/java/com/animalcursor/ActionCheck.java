@@ -10,9 +10,9 @@ public class ActionCheck {
             boolean blink = false, groom = false;
             for (int t=0; t<=profile.sleepMs; t+=10) {
                 m.update(t,0,0,false,32);
-                blink |= m.blinking();
+                blink |= m.eyelids() > .5;
                 groom |= m.pose == GROOM;
-                assert m.frame() >= 0 && m.frame() <= 8;
+                assert m.eyelids() >= 0 && m.eyelids() <= 1;
                 if (t == 5000) assert m.pose == SIT;
                 if (t == 15000) assert m.pose == LIE;
             }
